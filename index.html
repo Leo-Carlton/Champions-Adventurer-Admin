@@ -24,8 +24,8 @@
     };
 
     const GUILDS = ["Paladins", "Rogues", "Druids", "Wizards", "Inventors"];
-    // Guilds offered in the Level 4 guild-sticker picker (Inventors can't be joined there)
-    const JOINABLE_GUILDS = ["Paladins", "Rogues", "Druids", "Wizards"];
+    // Guilds offered in the Level 4 guild-sticker picker
+    const JOINABLE_GUILDS = ["Paladins", "Rogues", "Druids", "Wizards", "Inventors"];
     const GUILD_COLORS = { Paladins: "#ffcc00", Wizards: "#4488ff", Druids: "#44cc44", Rogues: "#ff4444", Inventors: "#bb66ff" };
     // Index = level. [2] and [3] are editable in Admin → Quest Point Thresholds (saved in settings/config).
     const DEFAULT_THRESHOLDS = { 2: 4, 3: 10 };
@@ -534,7 +534,6 @@
 
       const newPoints = oldPoints + amount;
       const level3Quest = !!p.level3Quest || amount === 3;   // first Level 3 quest → Level 4
-      const firstL3 = amount === 3 && !p.level3Quest;
       const newLvl = calcLevel(newPoints, p.secretQuest, level3Quest);
       try {
         await updateDoc(doc(db, "players", p.id), { questPoints: newPoints, level3Quest });
@@ -543,7 +542,7 @@
         syncQuestFields(p);
         updateLevelDisplay();
         showToast();
-        showQuestReward(amount, firstL3);
+        showQuestReward(amount);
         logAction(`${p.name} completed a Level ${amount} quest (+${amount} pt${amount > 1 ? "s" : ""} → ${newPoints} pt${newPoints === 1 ? "" : "s"})`, p, "quest");
         if (newLvl > oldLvl) {
           logAction(`${p.name} levelled up to Lvl ${newLvl}`, p, "level");
@@ -717,26 +716,25 @@
     // ── Quest reward pop-up ──
     const CURRENCY_NAME = "Currency";   // rename to your currency's real name
     const CURRENCY_ICON = "🪙";
-    // firstExtras only show the first time an adventurer completes a Level 3 quest
+    // currency + tickets (+ extras) are the Rainbow Knight rewards; card is the Character reward
     const QUEST_REWARDS = {
       standard: {
-        1:      { currency: 6,  tickets: 1 },
-        2:      { currency: 12, tickets: 1 },
-        3:      { currency: 20, tickets: 2, firstExtras: ["Guild Sticker", "Guild Ace"] },
-        secret: { currency: 0,  tickets: 2 }
+        1:      { currency: 6,  tickets: 1, card: "Power 3–5 card" },
+        2:      { currency: 12, tickets: 1, card: "Power 6–7 card" },
+        3:      { currency: 20, tickets: 2, card: "Power 8–10 card" },
+        secret: { currency: 25, tickets: 2, card: "Shiny 13–15 card" }
       },
       inventor: {
-        1:      { currency: 6,  tickets: 1 },
-        2:      { currency: 12, tickets: 1 },
-        3:      { currency: 20, tickets: 2 },
-        secret: { currency: 0,  tickets: 2, extras: ["Guild Sticker"] }
+        1:      { currency: 6,  tickets: 1, card: "Basic Augment" },
+        2:      { currency: 12, tickets: 1, card: "Basic Augment" },
+        3:      { currency: 20, tickets: 2, card: "Shiny Augment" },
+        secret: { currency: 25, tickets: 2, card: "Shiny Augment" }
       }
     };
-    let rewardTab = "standard", rewardQuest = 1, rewardFirst = false;
+    let rewardTab = "standard", rewardQuest = 1;
 
-    function showQuestReward(quest, first = false) {
+    function showQuestReward(quest) {
       rewardQuest = quest;
-      rewardFirst = first;
       rewardTab = "standard";
       renderQuestReward();
       document.getElementById("questRewardOverlay").classList.remove("hidden");
@@ -751,9 +749,9 @@
       const rows = [];
       if (r.currency) rows.push(row(CURRENCY_ICON, `${r.currency} ${CURRENCY_NAME}`));
       rows.push(row("🎟️", `${r.tickets} Battle Ticket${r.tickets === 1 ? "" : "s"}`));
-      const extras = [...(r.extras || []), ...(rewardFirst ? (r.firstExtras || []) : [])];
-      extras.forEach(x => rows.push(row("✨", x)));
+      (r.extras || []).forEach(x => rows.push(row("✨", x)));
       document.getElementById("questRewardList").innerHTML = rows.join("");
+      document.getElementById("questCharacterList").innerHTML = r.card ? row("🎴", r.card) : "";
     }
 
     // ── Level up popup ──
@@ -1488,7 +1486,7 @@
     .reward-slot.filled { border: none; }
     .reward-emoji { font-size: 30px; }
     .rewards-sub { font-family: 'IM Fell English', serif; font-style: italic; font-size: 14px; color: #aa88dd; margin-bottom: 10px; }
-    .guild-pick-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 20px; }
+    .guild-pick-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-bottom: 20px; }
     .guild-pick-btn { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 4px; background: #0d0020; border: 2px solid #3a2060; border-radius: 10px; cursor: pointer; color: #aa88dd; font-family: 'Cinzel', serif; font-size: 10px; font-weight: 700; letter-spacing: 0.3px; }
     .guild-pick-btn.selected { border-color: var(--gc); color: var(--gc); background: #1a0840; box-shadow: 0 0 12px var(--gc); }
     .guild-pick-img { height: 40px; width: 40px; object-fit: contain; }
@@ -1638,6 +1636,7 @@
 
     /* ── Quest reward pop-up ── */
     #questRewardOverlay { position: fixed; inset: 0; background: rgba(0,0,0,0.8); display: flex; align-items: center; justify-content: center; z-index: 250; }
+    .character-rewards { opacity: 0.6; }
     .reward-who { font-family: 'IM Fell English', serif; font-size: 18px; font-style: italic; color: #e8d5ff; margin-bottom: 16px; }
     .reward-tabs { display: flex; gap: 8px; justify-content: center; margin-bottom: 16px; }
     .reward-tab-btn { padding: 8px 20px; border: 2px solid #5533aa; border-radius: 20px; background: transparent; color: #aa88dd; font-family: 'Cinzel', serif; font-size: 13px; font-weight: 700; cursor: pointer; }
@@ -1896,8 +1895,12 @@
       <button type="button" class="reward-tab-btn active" data-rtab="standard">Standard</button>
       <button type="button" class="reward-tab-btn" data-rtab="inventor">Inventor</button>
     </div>
-    <div class="rewards-title">Rewards</div>
+    <div class="rewards-title">Rainbow Knight Rewards</div>
     <ul id="questRewardList" class="rewards-list"></ul>
+    <div class="character-rewards">
+      <div class="rewards-title">Character Rewards</div>
+      <ul id="questCharacterList" class="rewards-list"></ul>
+    </div>
     <button type="button" id="questRewardClose" class="huzzah-btn">Huzzah!</button>
   </div>
 </div>
