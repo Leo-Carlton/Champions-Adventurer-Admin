@@ -542,6 +542,7 @@
         syncQuestFields(p);
         updateLevelDisplay();
         showToast();
+        showQuestReward(amount);
         logAction(`${p.name} completed a Level ${amount} quest (+${amount} pt${amount > 1 ? "s" : ""} → ${newPoints} pt${newPoints === 1 ? "" : "s"})`, p, "quest");
         if (newLvl > oldLvl) {
           logAction(`${p.name} levelled up to Lvl ${newLvl}`, p, "level");
@@ -653,6 +654,7 @@
         syncQuestFields(p);
         updateLevelDisplay();
         showToast();
+        showQuestReward("secret");
         logAction(`${p.name} completed secret quest #${count} (+${SECRET_QUEST_POINTS} pts → ${newPoints} pts)`, p, "quest");
         if (oldLvl < 5) {
           logAction(`${p.name} levelled up to Lvl 5`, p, "level");
@@ -709,6 +711,46 @@
         document.getElementById("editorMsg").textContent = "Error deleting: " + e.message;
         document.getElementById("editorMsg").style.color = "#c0392b";
       }
+    }
+
+    // ── Quest reward pop-up ──
+    const CURRENCY_NAME = "Currency";   // rename to your currency's real name
+    const CURRENCY_ICON = "🪙";
+    const QUEST_REWARDS = {
+      standard: {
+        1:      { currency: 6,  card: "Power 3–5 card",   tickets: 1 },
+        2:      { currency: 12, card: "Power 6–7 card",   tickets: 1 },
+        3:      { currency: 20, card: "Power 8–10 card",  tickets: 2, extras: ["Guild Sticker", "Guild Ace"] },
+        secret: { currency: 0,  card: "Shiny 13–15 card", tickets: 2 }
+      },
+      inventor: {
+        1:      { currency: 6,  card: "Basic Augment", tickets: 1 },
+        2:      { currency: 12, card: "Basic Augment", tickets: 1 },
+        3:      { currency: 20, card: "Shiny Augment", tickets: 2 },
+        secret: { currency: 0,  card: "Shiny Augment", tickets: 2, extras: ["Guild Sticker"] }
+      }
+    };
+    let rewardTab = "standard", rewardQuest = 1;
+
+    function showQuestReward(quest) {
+      rewardQuest = quest;
+      rewardTab = "standard";
+      renderQuestReward();
+      document.getElementById("questRewardOverlay").classList.remove("hidden");
+    }
+
+    function renderQuestReward() {
+      const r = QUEST_REWARDS[rewardTab][rewardQuest];
+      const label = rewardQuest === "secret" ? "Secret Quest" : `Level ${rewardQuest} Quest`;
+      document.getElementById("questRewardWho").textContent = `${selectedPlayer?.name ?? "Adventurer"} · ${label}`;
+      document.querySelectorAll(".reward-tab-btn").forEach(b => b.classList.toggle("active", b.dataset.rtab === rewardTab));
+      const row = (icon, text) => `<li><span class="reward-slot filled reward-emoji">${icon}</span><span>${esc(text)}</span></li>`;
+      const rows = [];
+      if (r.currency) rows.push(row(CURRENCY_ICON, `${r.currency} ${CURRENCY_NAME}`));
+      if (r.card) rows.push(row("🎴", r.card));
+      rows.push(row("🎟️", `${r.tickets} Battle Ticket${r.tickets === 1 ? "" : "s"}`));
+      (r.extras || []).forEach(x => rows.push(row("✨", x)));
+      document.getElementById("questRewardList").innerHTML = rows.join("");
     }
 
     // ── Level up popup ──
@@ -1231,6 +1273,10 @@
       document.getElementById("newPlayerName").addEventListener("keydown", e => { if (e.key === "Enter") addNewPlayer(); });
 
       document.getElementById("levelUpClose").addEventListener("click", closeLevelUp);
+      document.getElementById("questRewardClose").addEventListener("click", () =>
+        document.getElementById("questRewardOverlay").classList.add("hidden"));
+      document.querySelectorAll(".reward-tab-btn").forEach(b =>
+        b.addEventListener("click", () => { rewardTab = b.dataset.rtab; renderQuestReward(); }));
     });
   </script>
 
@@ -1587,6 +1633,15 @@
     .log-admin  { border-left-color: #999; }
     @media (max-width: 520px) { .log-row { flex-direction: column; gap: 2px; } }
 
+    /* ── Quest reward pop-up ── */
+    #questRewardOverlay { position: fixed; inset: 0; background: rgba(0,0,0,0.8); display: flex; align-items: center; justify-content: center; z-index: 250; }
+    .reward-who { font-family: 'IM Fell English', serif; font-size: 18px; font-style: italic; color: #e8d5ff; margin-bottom: 16px; }
+    .reward-tabs { display: flex; gap: 8px; justify-content: center; margin-bottom: 16px; }
+    .reward-tab-btn { padding: 8px 20px; border: 2px solid #5533aa; border-radius: 20px; background: transparent; color: #aa88dd; font-family: 'Cinzel', serif; font-size: 13px; font-weight: 700; cursor: pointer; }
+    .reward-tab-btn.active { background: linear-gradient(135deg, #5533aa, #7744cc); color: #fff; border-color: #9966ff; }
+    .reward-tab-btn[data-rtab="inventor"].active { background: linear-gradient(135deg, #7a2fb0, #bb66ff); border-color: #d9a6ff; }
+    .huzzah-btn { padding: 13px 36px; background: linear-gradient(135deg, #cc9900, #ffcc00); color: #1a0a00; border: none; border-radius: 8px; font-family: 'Cinzel', serif; font-size: 16px; font-weight: 700; cursor: pointer; letter-spacing: 1px; }
+
     ::-webkit-scrollbar { width: 6px; }
     ::-webkit-scrollbar-track { background: #0d0020; }
     ::-webkit-scrollbar-thumb { background: #5533aa; border-radius: 3px; }
@@ -1829,6 +1884,20 @@
 </div>
 
 <div id="toast" aria-live="polite"></div>
+
+<div id="questRewardOverlay" class="hidden">
+  <div class="levelup-card">
+    <h2>Quest Complete!</h2>
+    <p id="questRewardWho" class="reward-who"></p>
+    <div class="reward-tabs">
+      <button type="button" class="reward-tab-btn active" data-rtab="standard">Standard</button>
+      <button type="button" class="reward-tab-btn" data-rtab="inventor">Inventor</button>
+    </div>
+    <div class="rewards-title">Rewards</div>
+    <ul id="questRewardList" class="rewards-list"></ul>
+    <button type="button" id="questRewardClose" class="huzzah-btn">Huzzah!</button>
+  </div>
+</div>
 
 <div id="levelUpOverlay" class="hidden">
   <div class="levelup-card">
