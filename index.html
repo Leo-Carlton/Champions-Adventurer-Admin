@@ -51,6 +51,32 @@
     }
     const levelOf = p => calcLevel(p.questPoints ?? 0, p.secretQuest, p.level3Quest);
 
+    // ── Leaderboard ordering ──
+    // Registration time: the createdAt field, or (for adventurers enrolled before it existed)
+    // the timestamp that was baked into their id. Unknown = treated as newest.
+    function regTime(p) {
+      if (Number.isFinite(p.createdAt)) return p.createdAt;
+      const m = /-(\d{10,})$/.exec(p.id || "");
+      return m ? Number(m[1]) : Infinity;
+    }
+    // Earlier registration ranks higher
+    function byRegistration(a, b) {
+      const ta = regTime(a), tb = regTime(b);
+      if (ta === tb) return 0;
+      return ta < tb ? -1 : 1;
+    }
+    const byName = (a, b) => String(a.name ?? "").localeCompare(String(b.name ?? ""));
+    // Glory board: glory, then quest points, then who registered first
+    const gloryCompare = (a, b) =>
+      (b.glory ?? 0) - (a.glory ?? 0) ||
+      (b.questPoints ?? 0) - (a.questPoints ?? 0) ||
+      byRegistration(a, b) || byName(a, b);
+    // Quest leaderboards: quest points, then glory, then who registered first
+    const questCompare = (a, b) =>
+      (b.questPoints ?? 0) - (a.questPoints ?? 0) ||
+      (b.glory ?? 0) - (a.glory ?? 0) ||
+      byRegistration(a, b) || byName(a, b);
+
     // Escape text before putting it into HTML (names can contain anything)
     const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
@@ -69,7 +95,7 @@
     }
 
     function getGloryRank(playerId) {
-      const sorted = [...allPlayers].sort((a, b) => (b.glory ?? 0) - (a.glory ?? 0));
+      const sorted = [...allPlayers].sort(gloryCompare);
       const idx = sorted.findIndex(p => p.id === playerId);
       if (idx === -1 || idx >= 30) return null;
       return idx + 1;
@@ -192,7 +218,7 @@
 
     function fuzzySearch(q, excludeId) {
       const pool = excludeId ? allPlayers.filter(p => p.id !== excludeId) : allPlayers;
-      if (!q.trim()) return [...pool].sort((a, b) => (b.questPoints ?? 0) - (a.questPoints ?? 0)).slice(0, 40);
+      if (!q.trim()) return [...pool].sort(questCompare).slice(0, 40);
       return pool
         .map(p => ({ ...p, _score: score(p.name, q) }))
         .filter(p => p._score > 20)
@@ -246,7 +272,7 @@
           <span class="opp-enrol-text">Not enrolled? Add <strong>${typed.replace(/</g, "&lt;")}</strong> as a new adventurer</span>
           <button type="button" class="opp-enrol-btn">＋ Enrol</button>
         </li>`;
-      const sorted = [...allPlayers].sort((a, b) => (b.glory ?? 0) - (a.glory ?? 0));
+      const sorted = [...allPlayers].sort(gloryCompare);
       list.innerHTML = (results.length ? "" : `<li class="opp-empty">No adventurers found.</li>`) + results.map(p => {
         const rank = sorted.findIndex(x => x.id === p.id);
         const rankDisplay = rank < 3 ? ["🥇","🥈","🥉"][rank] : rank < 30 ? `#${rank+1}` : "";
@@ -835,8 +861,9 @@
       if (!name) throw new Error("Name can't be empty.");
       const duplicate = allPlayers.find(p => p.name.toLowerCase() === name.toLowerCase());
       if (duplicate) throw new Error(`"${duplicate.name}" is already enrolled.`);
-      const id = name.toLowerCase().replace(/\s+/g, "-").replace(/[^a-z0-9-]/g, "") + "-" + Date.now();
-      const data = { name, questPoints: 0, glory: 0, guild: "None", secretQuest: false, level3Quest: false, heartlessCount: 0 };
+      const createdAt = Date.now();
+      const id = name.toLowerCase().replace(/\s+/g, "-").replace(/[^a-z0-9-]/g, "") + "-" + createdAt;
+      const data = { name, questPoints: 0, glory: 0, guild: "None", secretQuest: false, level3Quest: false, heartlessCount: 0, createdAt };
       await setDoc(doc(db, "players", id), data);
       logAction(`${name} enrolled`, { id, name }, "enrol");
       return { id, ...data };
@@ -861,7 +888,7 @@
 
     function renderGloryLeaderboard() {
       const tbody = document.getElementById("gloryBody");
-      const sorted = [...allPlayers].sort((a, b) => (b.glory ?? 0) - (a.glory ?? 0));
+      const sorted = [...allPlayers].sort(gloryCompare);
       if (!sorted.length) {
         tbody.innerHTML = `<tr><td colspan="4" class="empty">No adventurers yet.</td></tr>`;
         return;
@@ -908,7 +935,7 @@
       );
       const members = allPlayers
         .filter(p => p.guild === activeGuildTab)
-        .sort((a, b) => (b.questPoints ?? 0) - (a.questPoints ?? 0));
+        .sort(questCompare);
       if (!members.length) {
         tbody.innerHTML = `<tr><td colspan="3" class="empty">No members in ${activeGuildTab} yet.</td></tr>`;
         return;
